@@ -93,24 +93,45 @@ def read_upload(path):
         wb.close()
 
 
-def _read_key_value(path, key_idx, value_idx, first_row, key_name, value_name):
+def _iter_key_value(path, key_idx, value_idx, first_row, key_name, value_name):
+    """Duyệt các cặp (khóa đã chuẩn hóa, giá trị) theo thứ tự dòng, bỏ dòng không có khóa."""
     wb, ws = _first_sheet(path)
     try:
         header = _header(ws)
         _require(header, key_idx, key_name, path)
         _require(header, value_idx, value_name, path)
-        result = {}
+        pairs = []
         for row in ws.iter_rows(min_row=first_row, values_only=True):
             key = norm_key(_cell(row, key_idx))
-            if key and key not in result:
-                result[key] = _cell(row, value_idx)
-        return result
+            if key:
+                pairs.append((key, _cell(row, value_idx)))
+        return pairs
     finally:
         wb.close()
 
 
+def _read_key_value(path, key_idx, value_idx, first_row, key_name, value_name):
+    result = {}
+    for key, value in _iter_key_value(path, key_idx, value_idx, first_row, key_name, value_name):
+        result.setdefault(key, value)
+    return result
+
+
 def read_gross(path):
-    return _read_key_value(path, GROSS_KEY, GROSS_VALUE, GROSS_FIRST_ROW, 'Reference Document', 'Net Value')
+    """1 ODO có thể nhiều dòng (số tiền khác nhau) -> cộng dồn. Bỏ ô trống; ô không phải số thì giữ
+    nguyên giá trị đó để matcher log lỗi."""
+    sums, bad = {}, {}
+    for key, value in _iter_key_value(path, GROSS_KEY, GROSS_VALUE, GROSS_FIRST_ROW,
+                                      'Reference Document', 'Net Value'):
+        sums.setdefault(key, None)
+        if norm_key(value) == '':
+            continue
+        try:
+            sums[key] = (sums[key] or 0) + float(value)
+        except (TypeError, ValueError):
+            bad.setdefault(key, value)
+    sums.update(bad)
+    return sums
 
 
 def read_sale_name(path):
