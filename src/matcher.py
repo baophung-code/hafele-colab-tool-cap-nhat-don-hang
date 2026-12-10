@@ -73,24 +73,20 @@ def _same(field, a, b):
 
 def _fill_one(r, gross, sale_name, sale_region, ratios):
     """Trả (giá trị 4 cột, cảnh báo [(cột, lý do)], lỗi {lý do: [cột]}).
-    Ô đã có giá trị thì giữ nguyên; lệch với file nguồn -> cảnh báo và không điền các ô phụ thuộc
-    (NVKD -> Mã kênh -> Net sale, Gross sale -> Net sale)."""
+    Nguồn tra được -> điền giá trị nguồn (ghi đè ô đã có nếu khác). Nguồn không tra được -> giữ ô đã có."""
     odo, ex = r['odo'], r.get('existing') or {}
     res = {f: (ex.get(f) if _present(ex.get(f)) else None) for f in FIELD_COL}
-    warns, errors, conflict = [], {}, set()
+    warns, errors = [], {}
 
     def resolve(field, src, reason):
         """Điền ô `field` từ giá trị nguồn `src`; trả lý do nếu ô vẫn trống."""
-        col = FIELD_COL[field]
-        if res[field] is not None:
-            if src is not None and not _same(field, res[field], src):
-                warns.append((col, f'{col} đang là "{res[field]}", file nguồn là "{src}" -> giữ giá trị đang có'))
-                conflict.add(field)
-            return None
         if src is not None:
-            res[field] = src
+            if res[field] is None or not _same(field, res[field], src):
+                res[field] = src
             return None
-        errors.setdefault(reason, []).append(col)
+        if res[field] is not None:
+            return None
+        errors.setdefault(reason, []).append(FIELD_COL[field])
         return reason
 
     if not odo:
@@ -113,9 +109,7 @@ def _fill_one(r, gross, sale_name, sale_region, ratios):
         why_rep = resolve('rep', sale_name.get(odo), f'ODO {odo} không có trong file Sale name')
 
     src_channel = None
-    if 'rep' in conflict:
-        why = f'Không điền vì {COL_REP} đang có khác file nguồn'
-    elif res['rep'] is None:
+    if res['rep'] is None:
         why = why_rep
     elif sale_region is None:
         why = NOT_CHOSEN.format('Sale region')
@@ -125,10 +119,7 @@ def _fill_one(r, gross, sale_name, sale_region, ratios):
     why_channel = resolve('channel', src_channel, why)
 
     src_net, why = None, None
-    blocked = [FIELD_COL[f] for f in ('gross', 'channel') if f in conflict]
-    if blocked:
-        why = f'Không tính Net sale vì {" và ".join(blocked)} đang có khác file nguồn'
-    elif res['gross'] is None:
+    if res['gross'] is None:
         why = why_gross
     elif res['channel'] is None:
         why = why_channel

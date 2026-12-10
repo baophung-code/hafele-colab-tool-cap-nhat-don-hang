@@ -26,7 +26,7 @@ def chay_colab(input_dir, out_dir, progress=print, now=None):
     for role in readers.ROLES:
         if role not in mapping:
             progress(f'Lưu ý: chưa chọn {readers.ROLE_LABELS[role]} '
-                     f'-> không điền: {readers.AFFECTED_COLUMNS[role]} (ô đã có sẵn giá trị vẫn giữ nguyên).')
+                     f'-> không điền: {readers.AFFECTED_COLUMNS[role]} (ô đã có sẵn giá trị của các cột này vẫn giữ nguyên).')
     return run_job(mapping, now=now or gio_vn(), out_dir=str(out_dir), progress=progress)
 
 
@@ -34,8 +34,8 @@ def tom_tat(summary, out_path):
     s = summary
     lines = [f'XONG. {s["rows"]} dòng (đã loại {s["dropped"]} dòng test).']
     for col, n in s['filled'].items():
-        kept = s['kept'][col]
-        lines.append(f'  - {col}: điền mới {n}, giữ nguyên {kept}, còn trống {s["rows"] - n - kept}')
+        up, kept = s['updated'][col], s['kept'][col]
+        lines.append(f'  - {col}: điền mới {n}, cập nhật {up}, giữ nguyên {kept}, còn trống {s["rows"] - n - up - kept}')
     lines += [f'  - Sheet "Log lỗi": {s["error_count"]} lỗi, {s["warn_count"]} cảnh báo',
               f'File kết quả: {os.path.basename(out_path)}']
     return '\n'.join(lines)

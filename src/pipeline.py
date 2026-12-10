@@ -57,11 +57,14 @@ def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None):
     progress('Ghi file output...')
     writer.write_output(upload_path, out_path, results, dropped, logs)
 
-    had = {r['row']: {f for f, v in r['existing'].items() if readers.norm_key(v)} for r in kept}
+    had = {r['row']: {f: v for f, v in r['existing'].items() if readers.norm_key(v)} for r in kept}
     filled = {name: sum(1 for row, r in results.items() if r[field] is not None and field not in had[row])
               for field, name in readers.FIELD_COLUMNS}
-    kept_cells = {name: sum(1 for row in results if field in had[row]) for field, name in readers.FIELD_COLUMNS}
+    updated = {name: sum(1 for row, r in results.items() if field in had[row] and r[field] is not had[row][field])
+               for field, name in readers.FIELD_COLUMNS}
+    kept_cells = {name: sum(1 for row, r in results.items() if field in had[row] and r[field] is had[row][field])
+                  for field, name in readers.FIELD_COLUMNS}
     warns = sum(1 for e in logs if e['level'] == matcher.LEVEL_WARN)
     summary = {'rows': len(kept), 'dropped': len(dropped), 'error_count': len(logs) - warns,
-               'warn_count': warns, 'filled': filled, 'kept': kept_cells}
+               'warn_count': warns, 'filled': filled, 'updated': updated, 'kept': kept_cells}
     return out_path, summary
