@@ -33,7 +33,7 @@ def chay_colab(input_dir, out_dir, progress=print, now=None,
                      f'-> không điền: {readers.AFFECTED_COLUMNS[role]} (ô đã có sẵn giá trị của các cột này vẫn giữ nguyên).')
 
     master = sale_region_store.tai_master(master_url, master_secret) if master_url else None
-    if master is None:
+    if not master:   # Drive trả None (lỗi) hoặc {} (chưa có) -> dùng seed nhúng trong notebook
         master = dict(seed or {})
     file_path = mapping.get('sale_region')
     if file_path:
