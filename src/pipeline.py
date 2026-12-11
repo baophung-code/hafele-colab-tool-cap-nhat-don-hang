@@ -9,6 +9,8 @@ import matcher
 import readers
 import writer
 
+_DOC_TU_MAPPING = object()  # sale_region mặc định: đọc từ file trong mapping (chỉ còn dùng cho test)
+
 
 def default_out_dir():
     """Folder 'output' cạnh file .exe; khi chạy từ source thì ở thư mục gốc project."""
@@ -19,8 +21,9 @@ def default_out_dir():
     return os.path.join(base, 'output')
 
 
-def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None):
-    """mapping: {vai trò: path} từ readers.detect_roles. Trả (đường dẫn output, summary)."""
+def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None, sale_region=_DOC_TU_MAPPING):
+    """mapping: {vai trò: path} từ readers.detect_roles. `sale_region`: dict {tên: kênh} dựng sẵn
+    (từ master); mặc định đọc từ file Sale region trong mapping. Trả (đường dẫn output, summary)."""
     upload_path = mapping['upload']
     progress('Đọc file upload...')
     rows = readers.read_upload(upload_path)
@@ -33,13 +36,17 @@ def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None):
 
     gross = load('gross', 'Đọc Gross Sale...', readers.read_gross)
     sale_name = load('sale_name', 'Đọc Sale name...', readers.read_sale_name)
-    sale_region = load('sale_region', 'Đọc Sale region...', readers.read_sale_region)
+    if sale_region is _DOC_TU_MAPPING:
+        sale_region = load('sale_region', 'Đọc Sale region...', readers.read_sale_region)
     ratios = load('netsale', 'Đọc Netsale / Datadump (file lớn, có thể mất vài giây)...',
                   lambda p: matcher.build_ratio_table(readers.read_datadump(p)))
 
     progress('Điền dữ liệu...')
     kept, dropped = matcher.split_test_rows(rows)
     results, logs = matcher.fill_rows(kept, gross, sale_name, sale_region, ratios)
+    highlight_rows = {r['row'] for r in kept if results[r['row']]['rep'] is None}
+    missing_rep = sorted({r['odo'] for r in kept
+                          if results[r['row']]['rep'] is None and r['odo']})
     dropped.sort()
     for entry in logs:  # đổi sang số dòng trong file output (sau khi xóa dòng test)
         entry['row'] -= bisect_left(dropped, entry['row'])
@@ -55,7 +62,8 @@ def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None):
         n += 1
         out_path = os.path.join(out_dir, f'{stem}_filled_{stamp}_{n}.xlsx')
     progress('Ghi file output...')
-    writer.write_output(upload_path, out_path, results, dropped, logs)
+    writer.write_output(upload_path, out_path, results, dropped, logs,
+                        highlight_rep_rows=highlight_rows)
 
     had = {r['row']: {f: v for f, v in r['existing'].items() if readers.norm_key(v)} for r in kept}
     filled = {name: sum(1 for row, r in results.items() if r[field] is not None and field not in had[row])
@@ -73,5 +81,6 @@ def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None):
         and e['reason'].endswith(matcher.REGION_MISS_SUFFIX)})
     summary = {'rows': len(kept), 'dropped': len(dropped), 'error_count': len(logs) - warns,
                'warn_count': warns, 'filled': filled, 'updated': updated, 'kept': kept_cells,
-               'problem_rows': problem_rows, 'reps_missing_region': reps_missing_region}
+               'problem_rows': problem_rows, 'reps_missing_region': reps_missing_region,
+               'missing_rep': missing_rep, 'missing_rep_rows': len(highlight_rows)}
     return out_path, summary

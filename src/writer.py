@@ -4,24 +4,36 @@ import re
 import zipfile
 
 import openpyxl
+from openpyxl.styles import PatternFill
 
 from readers import FIELD_COLUMNS, norm_key
+
+VANG = PatternFill(fill_type='solid', fgColor='FFFF00')
+# Khi 1 dòng thiếu NVKD: luôn tô ô 'rep'; 'channel'/'net' chỉ tô nếu cũng trống.
+HIGHLIGHT_FIELDS = ('rep', 'channel', 'net')
 
 LOG_SHEET = 'Log lỗi'
 LOG_HEADER = ['Dòng', 'Mã ODO', 'Loại', 'Cột liên quan', 'Lý do']
 
 
-def write_output(upload_path, out_path, results, drop_rows, logs):
+def write_output(upload_path, out_path, results, drop_rows, logs, highlight_rep_rows=()):
     """results: {dòng gốc: {gross, net, rep, channel}}; drop_rows: dòng gốc cần xóa;
-    logs: [{row (dòng trong file output), odo, level, cols, reason}]."""
+    logs: [{row (dòng trong file output), odo, level, cols, reason}];
+    highlight_rep_rows: dòng gốc thiếu NVKD -> tô vàng."""
     wb = openpyxl.load_workbook(upload_path)
     ws = wb.worksheets[0]
     header = [norm_key(c.value) for c in ws[1]]
     col_of = {field: header.index(name) + 1 for field, name in FIELD_COLUMNS}
 
+    hl = set(highlight_rep_rows or ())
     for row, values in results.items():
         for field, col in col_of.items():
             ws.cell(row, col).value = values[field]
+        if row in hl:
+            for field in HIGHLIGHT_FIELDS:
+                cell = ws.cell(row, col_of[field])
+                if field == 'rep' or norm_key(cell.value) == '':
+                    cell.fill = VANG
     for row in sorted(drop_rows, reverse=True):
         ws.delete_rows(row)
 
