@@ -26,6 +26,7 @@ UPLOAD_COLS = ('Mã đơn hàng', 'Mã ODO', 'Gross sale', 'Net sale', 'Nhân vi
 FIELD_COLUMNS = (('gross', 'Gross sale'), ('net', 'Net sale'), ('rep', 'Nhân viên kinh doanh'),
                  ('channel', 'Mã kênh bán hàng'))
 GROSS_KEY, GROSS_VALUE, GROSS_FIRST_ROW = 3, 6, 4
+GROSS_MULTIPLIER = 100  # Net Value trong file Gross Sale bị thu nhỏ 100 lần -> nhân lại cho ra số tiền đúng
 SALE_NAME_KEY, SALE_NAME_VALUE = 1, 12
 DD_YEAR, DD_MONTH, DD_CHANNEL, DD_GROSS, DD_NET = 0, 1, 3, 12, 13
 
@@ -118,8 +119,8 @@ def _read_key_value(path, key_idx, value_idx, first_row, key_name, value_name):
 
 
 def read_gross(path):
-    """1 ODO có thể nhiều dòng (số tiền khác nhau) -> cộng dồn. Bỏ ô trống; ô không phải số thì giữ
-    nguyên giá trị đó để matcher log lỗi."""
+    """1 ODO có thể nhiều dòng (số tiền khác nhau) -> cộng dồn rồi nhân GROSS_MULTIPLIER. Bỏ ô trống;
+    ô không phải số thì giữ nguyên giá trị đó (không nhân) để matcher log lỗi."""
     sums, bad = {}, {}
     for key, value in _iter_key_value(path, GROSS_KEY, GROSS_VALUE, GROSS_FIRST_ROW,
                                       'Reference Document', 'Net Value'):
@@ -130,8 +131,9 @@ def read_gross(path):
             sums[key] = (sums[key] or 0) + float(value)
         except (TypeError, ValueError):
             bad.setdefault(key, value)
-    sums.update(bad)
-    return sums
+    result = {k: (v if v is None else v * GROSS_MULTIPLIER) for k, v in sums.items()}
+    result.update(bad)
+    return result
 
 
 def read_sale_name(path):

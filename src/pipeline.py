@@ -65,6 +65,13 @@ def run_job(mapping, now=None, out_dir=None, progress=lambda msg: None):
     kept_cells = {name: sum(1 for row, r in results.items() if field in had[row] and r[field] is had[row][field])
                   for field, name in readers.FIELD_COLUMNS}
     warns = sum(1 for e in logs if e['level'] == matcher.LEVEL_WARN)
+    problem_rows = len({e['row'] for e in logs})
+    reps_missing_region = sorted({
+        e['reason'][len(matcher.REGION_MISS_PREFIX):-len(matcher.REGION_MISS_SUFFIX)]
+        for e in logs
+        if e['reason'].startswith(matcher.REGION_MISS_PREFIX)
+        and e['reason'].endswith(matcher.REGION_MISS_SUFFIX)})
     summary = {'rows': len(kept), 'dropped': len(dropped), 'error_count': len(logs) - warns,
-               'warn_count': warns, 'filled': filled, 'updated': updated, 'kept': kept_cells}
+               'warn_count': warns, 'filled': filled, 'updated': updated, 'kept': kept_cells,
+               'problem_rows': problem_rows, 'reps_missing_region': reps_missing_region}
     return out_path, summary

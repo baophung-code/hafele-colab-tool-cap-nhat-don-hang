@@ -31,11 +31,19 @@ def chay_colab(input_dir, out_dir, progress=print, now=None):
 
 
 def tom_tat(summary, out_path):
+    """Tóm tắt NGẮN, thân thiện với user: chỉ nêu số đơn, số đơn còn vấn đề và cảnh báo chính."""
     s = summary
-    lines = [f'XONG. {s["rows"]} dòng (đã loại {s["dropped"]} dòng test).']
-    for col, n in s['filled'].items():
-        up, kept = s['updated'][col], s['kept'][col]
-        lines.append(f'  - {col}: điền mới {n}, cập nhật {up}, giữ nguyên {kept}, còn trống {s["rows"] - n - up - kept}')
-    lines += [f'  - Sheet "Log lỗi": {s["error_count"]} lỗi, {s["warn_count"]} cảnh báo',
-              f'File kết quả: {os.path.basename(out_path)}']
+    bo = f', đã bỏ {s["dropped"]} dòng test' if s['dropped'] else ''
+    lines = [f'XONG. Đã xử lý {s["rows"]} đơn{bo}.']
+    if not s.get('problem_rows'):
+        lines.append('Tất cả điền đủ, không có cảnh báo.')
+    else:
+        lines.append(f'{s["problem_rows"]} đơn chưa điền đủ '
+                     f'({s["error_count"]} lỗi, {s["warn_count"]} cảnh báo) — chi tiết ở sheet "Log lỗi".')
+        reps = s.get('reps_missing_region') or []
+        if reps:
+            lines.append(f'Lưu ý: {len(reps)} nhân viên kinh doanh không có trong file Sale region nên '
+                         'đơn của họ chưa điền được "Mã kênh bán hàng" (cần bổ sung tên vào Sale region):')
+            lines += [f'   - {ten}' for ten in reps]
+    lines.append(f'File kết quả: {os.path.basename(out_path)}')
     return '\n'.join(lines)

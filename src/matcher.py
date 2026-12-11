@@ -1,4 +1,5 @@
 """Logic điền 4 cột. Hàm thuần: nhận dict/list, trả giá trị + log. Không đụng file."""
+import difflib
 import re
 from collections import defaultdict
 from datetime import datetime
@@ -9,6 +10,10 @@ COL_GROSS, COL_NET, COL_REP, COL_CHANNEL = 'Gross sale', 'Net sale', 'Nhân viê
 FIELD_COL = {'gross': COL_GROSS, 'net': COL_NET, 'rep': COL_REP, 'channel': COL_CHANNEL}
 LEVEL_ERROR, LEVEL_WARN = 'Lỗi', 'Cảnh báo'
 NOT_CHOSEN = 'Chưa chọn file {}'
+# Lý do khi tên rep (sau khi fuzzy vẫn không khớp) không có trong Sale region -> không điền được Mã kênh.
+REGION_MISS_PREFIX, REGION_MISS_SUFFIX = 'Nhân viên "', '" không có trong file Sale region'
+# Khớp tên rep gần đúng với khóa trong Sale region (lệch dấu/khoảng trắng/1-2 ký tự) để bớt ô kênh bỏ trống.
+CHANNEL_FUZZY_CUTOFF = 0.90
 MONTH_ABBR = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 TEST_ORDER = 'Vinhtest41'
 _DATE_RE = re.compile(r'^(\d{1,2})/(\d{1,2})/(\d{4})')
@@ -64,6 +69,16 @@ def _present(v):
     return norm_key(v) != ''
 
 
+def lookup_channel(rep, sale_region):
+    """Tra kênh theo tên rep: khớp chính xác trước; không có thì khớp gần đúng (>= ngưỡng)."""
+    key = norm_key(rep)
+    channel = sale_region.get(key)
+    if channel is not None:
+        return channel
+    near = difflib.get_close_matches(key, list(sale_region), n=1, cutoff=CHANNEL_FUZZY_CUTOFF)
+    return sale_region[near[0]] if near else None
+
+
 def _same(field, a, b):
     if field in ('gross', 'net'):
         x, y = _to_money(a), _to_money(b)
@@ -114,8 +129,8 @@ def _fill_one(r, gross, sale_name, sale_region, ratios):
     elif sale_region is None:
         why = NOT_CHOSEN.format('Sale region')
     else:
-        src_channel = sale_region.get(norm_key(res['rep']))
-        why = f'Nhân viên "{res["rep"]}" không có trong file Sale region'
+        src_channel = lookup_channel(res['rep'], sale_region)
+        why = f'{REGION_MISS_PREFIX}{res["rep"]}{REGION_MISS_SUFFIX}'
     why_channel = resolve('channel', src_channel, why)
 
     src_net, why = None, None
