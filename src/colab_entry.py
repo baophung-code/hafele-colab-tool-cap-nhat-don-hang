@@ -60,15 +60,11 @@ def tom_tat(summary, out_path):
                      f'({s["error_count"]} lỗi, {s["warn_count"]} cảnh báo) — chi tiết ở sheet "Log lỗi".')
         reps = s.get('reps_missing_region') or []
         if reps:
-            lines.append(f'Lưu ý: {len(reps)} nhân viên kinh doanh không có trong danh sách Kênh bán hàng '
-                         '(Sale region) nên đơn của họ chưa điền được "Mã kênh bán hàng":')
+            lines.append(f'⚠️ {len(reps)} nhân viên kinh doanh KHÔNG có trong danh sách Kênh bán hàng '
+                         '(Sale region) nên chưa map được "Mã kênh bán hàng" — cần bổ sung các tên sau:')
             lines += [f'   - {ten}' for ten in reps]
-    mr = s.get('missing_rep') or []
     if s.get('missing_rep_rows'):
-        lines.append(f'⚠️ {s["missing_rep_rows"]} đơn CHƯA CÓ "Nhân viên kinh doanh" — đã TÔ VÀNG trong file '
-                     '(cột Nhân viên kinh doanh + ô phụ thuộc). Cần bổ sung file Sale name cho các ODO:')
-        lines += [f'   - {odo}' for odo in mr[:30]]
-        if len(mr) > 30:
-            lines.append(f'   ... và {len(mr) - 30} ODO khác (xem sheet "Log lỗi").')
+        lines.append(f'⚠️ {s["missing_rep_rows"]} đơn chưa có "Nhân viên kinh doanh" (đã tô vàng trong file, '
+                     'xem sheet "Log lỗi").')
     lines.append(f'File kết quả: {os.path.basename(out_path)}')
     return '\n'.join(lines)
