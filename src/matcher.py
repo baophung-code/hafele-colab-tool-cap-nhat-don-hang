@@ -14,6 +14,31 @@ NOT_CHOSEN = 'Chưa chọn file {}'
 REGION_MISS_PREFIX, REGION_MISS_SUFFIX = 'Nhân viên "', '" không có trong file Sale region'
 # Khớp tên rep gần đúng với khóa trong Sale region (lệch dấu/khoảng trắng/1-2 ký tự) để bớt ô kênh bỏ trống.
 CHANNEL_FUZZY_CUTOFF = 0.90
+
+
+def _build_tone_canon():
+    """Bảng quy đổi kiểu bỏ dấu CŨ -> MỚI ở cụm oa/oe/uy (o/u là âm đệm): 'Hòang' -> 'Hoàng',
+    'Thúy' -> 'Thuý', 'Hoè' giữ nguyên. Hai cách viết này là CÙNG một tên trong tiếng Việt."""
+    toned = {'o': 'òóỏõọ', 'u': 'ùúủũụ', 'a': 'àáảãạ', 'e': 'èéẻẽẹ', 'y': 'ỳýỷỹỵ'}
+    table = {}
+    for glide, main in (('o', 'a'), ('o', 'e'), ('u', 'y')):
+        for t in range(5):
+            old = toned[glide][t] + main    # dấu trên âm đệm (kiểu cũ)
+            new = glide + toned[main][t]     # dấu trên nguyên âm chính (kiểu mới)
+            table[old] = new
+            table[old.capitalize()] = new.capitalize()   # đầu từ viết hoa: 'Òa' -> 'Oà'
+    return table
+
+
+_TONE_CANON = _build_tone_canon()
+
+
+def canon_vn(s):
+    """Quy tên về MỘT dạng bỏ dấu để so khớp không lệ thuộc kiểu gõ cũ/mới. Không đổi nghĩa."""
+    for old, new in _TONE_CANON.items():
+        if old in s:
+            s = s.replace(old, new)
+    return s
 MONTH_ABBR = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 TEST_ORDER = 'Vinhtest41'
 _DATE_RE = re.compile(r'^(\d{1,2})/(\d{1,2})/(\d{4})')
@@ -70,11 +95,16 @@ def _present(v):
 
 
 def lookup_channel(rep, sale_region):
-    """Tra kênh theo tên rep: khớp chính xác trước; không có thì khớp gần đúng (>= ngưỡng)."""
+    """Tra kênh theo tên rep: khớp chính xác trước; rồi khớp sau khi quy chuẩn kiểu bỏ dấu
+    (Hòang == Hoàng); cuối cùng mới khớp gần đúng (>= ngưỡng)."""
     key = norm_key(rep)
     channel = sale_region.get(key)
     if channel is not None:
         return channel
+    ck = canon_vn(key)
+    for rk, ch in sale_region.items():     # khớp chính xác sau khi quy chuẩn dấu
+        if canon_vn(rk) == ck:
+            return ch
     near = difflib.get_close_matches(key, list(sale_region), n=1, cutoff=CHANNEL_FUZZY_CUTOFF)
     return sale_region[near[0]] if near else None
 
